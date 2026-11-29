@@ -1984,6 +1984,35 @@ class _LookupState extends State<DoctorLookupScreen> {
     }
   }
 
+  /// إرسال دعوة برقم المجلس فقط؛ لا يُطلب اسم الطبيب أو هاتفه.
+  Future<void> inviteByRegistrationNumber() async {
+    final n = searched;
+    if (n.isEmpty) return;
+    if (db.docs.any((x) => x.lic == n) || db.joinReqs.any((x) => x.p.lic == n)) {
+      snack(context, 'هذا الرقم مرتبط بطلب أو أخصائي موجود بالفعل.');
+      return;
+    }
+    final placeholder = DocProfile(
+      n, 'بانتظار تسجيل الطبيب', '', '', '0',
+      verified: false, claimed: false,
+    );
+    final d = Doc(placeholder, price: '0', invited: true);
+    db.docs.add(d);
+    try {
+      await db.persistMembership(d, status: 'invitedByCenter');
+    } catch (_) {
+      db.docs.remove(d);
+      db.ping();
+      if (mounted) snack(context, 'تعذّر إرسال الدعوة. تحقق من اتصال Firebase وصلاحيات المركز.');
+      return;
+    }
+    db.ping();
+    if (mounted) {
+      snack(context, 'تم تسجيل دعوة برقم المجلس $n. سيكمل الطبيب بياناته عند إنشاء حسابه.');
+      Navigator.pop(context);
+    }
+  }
+
   Future<void> add() async {
     final e = tm.check();
     if (e != null) {
@@ -2021,7 +2050,7 @@ class _LookupState extends State<DoctorLookupScreen> {
     final bottom = switch (st) {
       Look.found => bar(context, [btn('إرسال دعوة الانضمام', add)]),
       Look.already => bar(context, [btn('فتح بياناته في المركز', openExisting)]),
-      Look.none => bar(context, [btn('تسجيل أخصائي جديد', registerNew)]),
+      Look.none => bar(context, [btn('إرسال دعوة برقم المجلس فقط', inviteByRegistrationNumber)]),
       Look.busy => bar(context, [btn('جارٍ البحث...', () {})]),
       Look.idle => bar(context, [btn('بحث', search)]),
     };
@@ -2053,7 +2082,7 @@ class _LookupState extends State<DoctorLookupScreen> {
           panel([
             Row(children: [tile(Icons.person_search_rounded, size: 48), const SizedBox(width: 12), Expanded(child: two('لا يوجد أخصائي بهذا الرقم', 'رقم التسجيل: $searched'))]),
             gap(8),
-            Text('يبدو أنه غير مسجّل في طبيبك بعد. سجّله الآن ببياناته الأساسية وشروط عمله في مركزك، وسيراجع فريق طبيبك بياناته للتحقق من تسجيله المهني.', style: t(12.5, w: FontWeight.w500, c: kGrey, h: 1.6)),
+            Text('يمكنك إرسال دعوة باستخدام رقم التسجيل فقط. لا تحتاج إلى معرفة اسم الطبيب أو رقم هاتفه؛ سيُكمل الطبيب بياناته ويرفع بطاقة المجلس عند إنشاء حسابه.', style: t(12.5, w: FontWeight.w500, c: kGrey, h: 1.6)),
           ]),
       ]),
     );
