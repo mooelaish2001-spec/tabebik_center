@@ -151,6 +151,7 @@ service cloud.firestore {
     match /doctors/{lic} {
       allow read: if (resource.data.verified == true)
         || (signedIn() && resource.data.uid == request.auth.uid)
+        || doctorPasskeyOwner(lic)
         || doctorPhoneOwner(lic)
         || (resource.data.createdBy is string
           && resource.data.createdBy != ''
@@ -221,6 +222,7 @@ service cloud.firestore {
       )
       || (resource.data.centerId is string && centerMember(resource.data.centerId))
       || doctorOwner(resource.data.lic)
+      || (resource.data.status == 'invitedByCenter' && doctorPasskeyOwner(resource.data.lic))
       || doctorPhoneOwner(resource.data.lic);
 
       allow create: if signedIn() && (
