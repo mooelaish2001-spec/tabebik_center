@@ -10,6 +10,7 @@ import 'passkey_auth_service.dart';
 import 'passkey_ui.dart';
 
 // ═══════════════ طبيبك — تطبيق المركز (Center app) ═══════════════
+const bool kPasskeyAuthEnabled = false; // TEMP: local demo mode; set true to restore Passkey + Firebase auth.
 // يستخدم نفس تصميم تطبيق المستخدمين. البيانات في الذاكرة (Db) وتتحدّث لحظياً بين الشاشات.
 //
 // الدخول والتسجيل: مفتاح مرور (Passkey) عبر بصمة الإصبع أو الوجه أو قفل الجهاز.
@@ -852,8 +853,8 @@ const kWho = ['طبيب', 'ممرض', 'فني مختبر'];
 // ═══════════════ Shell ═══════════════
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Fb.init();
-  if (Fb.on) {
+  if (kPasskeyAuthEnabled) await Fb.init();
+  if (Fb.on && kPasskeyAuthEnabled) {
     db.clearDemoForLive();
     final phone = await Fb.accountPhone;
     if (phone.isNotEmpty) {
@@ -1000,7 +1001,7 @@ class _LoginScreenState extends State<LoginScreen> {
       setState(() => error = 'أدخل رقم هاتف سوداني صحيحاً (مثال: 912345678)');
       return;
     }
-    if (!Fb.on) {
+    if (!Fb.on || !kPasskeyAuthEnabled) {
       if (ph == null) {
         setState(() => error = 'أدخل رقم هاتف سوداني صحيحاً (مثال: 912345678)');
         return;
@@ -1118,7 +1119,7 @@ class _RegPhoneState extends State<RegisterPhoneScreen> {
   Future<void> next() async {
     final ph = normPhone(p.text);
     if (ph == null) return snack(context, 'أدخل رقم هاتف سوداني صحيحاً (مثال: 912345678)');
-    if (!Fb.on) {
+    if (!Fb.on || !kPasskeyAuthEnabled) {
       return go(context, RegisterWizard(ph));
     }
     if (busy) return;
