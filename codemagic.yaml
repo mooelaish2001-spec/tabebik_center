@@ -11,27 +11,22 @@ workflows:
     scripts:
       - name: Check project files
         script: |
+          set -e
           test -f pubspec.yaml || { echo "pubspec.yaml not found in the repo root"; exit 1; }
           test -f lib/main.dart || { echo "lib/main.dart not found"; exit 1; }
-
-      - name: Generate Android project with the canonical Tabebik package ID
-        script: |
-          cp lib/main.dart /tmp/main.dart.bak
-          flutter create --platforms=android --org com.tabebik --project-name tabebik_center .
-          cp /tmp/main.dart.bak lib/main.dart
-          rm -f test/widget_test.dart
+          test -f android/settings.gradle.kts || { echo "android/settings.gradle.kts is missing"; exit 1; }
+          test -f android/app/build.gradle.kts || { echo "android/app/build.gradle.kts is missing"; exit 1; }
+          test -f android/gradle/wrapper/gradle-wrapper.properties || { echo "Gradle wrapper is missing"; exit 1; }
 
       - name: Configure release signing
         script: |
           set -e
 
-          # Configure the same Codemagic release keystore used by tabebik_user.
+          # Use the same Codemagic release keystore used by tabebik_user.
           python3 - <<'PY'
           from pathlib import Path
 
           app = Path("android/app/build.gradle.kts")
-          if not app.exists():
-              raise SystemExit("Expected android/app/build.gradle.kts after flutter create")
           text = app.read_text()
 
           signing = '''
@@ -58,7 +53,7 @@ workflows:
           if 'create("release")' not in text:
               marker = "    buildTypes {"
               if marker not in text:
-                  raise SystemExit("Could not find buildTypes block in generated Gradle file")
+                  raise SystemExit("Could not find buildTypes block in Gradle file")
               text = text.replace(marker, signing + marker, 1)
 
           debug_release = 'signingConfig = signingConfigs.getByName("debug")'
@@ -70,7 +65,7 @@ workflows:
           if debug_release in text:
               text = text.replace(debug_release, ci_release, 1)
           elif 'signingConfigs.getByName("release")' not in text:
-              raise SystemExit("Could not locate release signingConfig in generated Gradle file")
+              raise SystemExit("Could not locate release signingConfig in Gradle file")
 
           app.write_text(text)
           print("Configured CI release signing with Codemagic keystore.")
@@ -90,7 +85,6 @@ workflows:
 
       - name: Build APK
         script: flutter build apk --release --no-tree-shake-icons --build-number=$BUILD_NUMBER
-
 
       - name: Print Android SHA-1 and SHA-256 fingerprints
         script: |
