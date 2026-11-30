@@ -4,7 +4,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:passkeys/authenticator.dart';
-import 'package:passkeys/exceptions.dart';
 import 'package:passkeys/types.dart';
 
 /// Passkey-only authentication backed by server-verified WebAuthn ceremonies.
