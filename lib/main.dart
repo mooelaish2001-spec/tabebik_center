@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'tabibak_firebase.dart';
 import 'passkey_auth_service.dart';
 import 'passkey_ui.dart';
@@ -24,7 +25,7 @@ const kBg = Color(0xFFF7F8FB), kChip = Color(0xFFF1F3F7), kGreen = Color(0xFF2A8
 const kGrad = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFE0161F), Color(0xFFB30B15)]);
 const kAmberBg = Color(0xFFFFF1D6), kGreenBg = Color(0xFFD9F3E1);
 
-TextStyle t(double s, {FontWeight w = FontWeight.w700, Color c = kInk, double? h}) => TextStyle(fontFamily: 'sans-serif', fontSize: s, fontWeight: w, color: c, height: h);
+TextStyle t(double s, {FontWeight w = FontWeight.w700, Color c = kInk, double? h}) => GoogleFonts.cairo(fontSize: s, fontWeight: w, color: c, height: h);
 void go(BuildContext c, Widget w) => Navigator.push(c, MaterialPageRoute(builder: (_) => w));
 Icon chev([Color c = kRed, double s = 24]) => Icon(Icons.chevron_left_rounded, color: c, size: s, textDirection: TextDirection.ltr);
 BoxDecoration card([double r = 18]) => BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(r), border: Border.all(color: const Color(0xFFF0F2F6)), boxShadow: const [BoxShadow(color: Color(0x14000000), blurRadius: 16, offset: Offset(0, 6))]);
@@ -862,7 +863,7 @@ Future<void> main() async {
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
     title: 'طبيبك للمراكز',
-    theme: ThemeData(useMaterial3: true, colorSchemeSeed: kRed, scaffoldBackgroundColor: Colors.white),
+    theme: ThemeData(useMaterial3: true, colorSchemeSeed: kRed, scaffoldBackgroundColor: Colors.white, textTheme: GoogleFonts.cairoTextTheme(ThemeData.light().textTheme)),
     builder: (c, child) => Directionality(textDirection: TextDirection.rtl, child: child!),
     home: db.me == null ? const LoginScreen() : (db.center.status == 1 ? const HomeScreen() : const PendingScreen()),
   ));
