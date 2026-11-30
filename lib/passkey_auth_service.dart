@@ -13,7 +13,7 @@ class PasskeyAuthService {
     FirebaseAuth? firebaseAuth,
     http.Client? httpClient,
     PasskeyAuthenticator? authenticator,
-  })  : _firebaseAuth = firebaseAuth ?? FirebaseAuth.instance,
+  })  : _firebaseAuth = firebaseAuth,
         _http = httpClient ?? http.Client(),
         _authenticator = authenticator ?? PasskeyAuthenticator(debugMode: kDebugMode);
 
@@ -21,7 +21,10 @@ class PasskeyAuthService {
       'https://us-central1-tabibek-2f25e.cloudfunctions.net';
 
   final String app;
-  final FirebaseAuth _firebaseAuth;
+  // Resolve FirebaseAuth only when a live Passkey operation is actually used.
+  // This keeps demo mode usable before Firebase.initializeApp().
+  final FirebaseAuth? _firebaseAuth;
+  FirebaseAuth get _auth => _firebaseAuth ?? FirebaseAuth.instance;
   final http.Client _http;
   final PasskeyAuthenticator _authenticator;
 
@@ -162,7 +165,7 @@ class PasskeyAuthService {
     }
     final account = response['account'];
     accountData = account is Map ? Map<String, dynamic>.from(account) : {};
-    return _firebaseAuth.signInWithCustomToken(token);
+    return _auth.signInWithCustomToken(token);
   }
 
   Future<Map<String, dynamic>> _post(
