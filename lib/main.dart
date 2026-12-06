@@ -683,7 +683,9 @@ class Db extends ChangeNotifier {
       if (bound.isEmpty) {
         // موظف دعاه المدير بهذا البريد ودخل لأول مرة: نربط uid بعضويته.
         // قواعد Firestore يجب أن تشترط تطابق بريد الجلسة مع بريد العضوية (انظر ملاحظات التسليم).
-        await Fb.saveMember(email, {'uid': u, 'email': email});
+        final memberId = (member['id'] ?? '').toString();
+        if (memberId.isEmpty) return 'error';
+        await Fb.saveMember(memberId, {'uid': u, 'email': email});
         return await restoreRemoteSession(email) ? 'member' : 'error';
       }
       return 'error';
