@@ -44,6 +44,9 @@ class TabibakAuth {
   // حالة اختيار Google الجارية (قبل ربط PIN أو الدخول).
   static bool _googlePending = false;
   static bool _googleIsNew = false;
+  // احتفظ ببيانات اعتماد Google مؤقتاً؛ بعض الأجهزة قد تفقد currentUser
+  // بين إغلاق نافذة Google والضغط على إنشاء الحساب.
+  static AuthCredential? _googleCredential;
 
   static String? _normEmail(String? raw) {
     final s = raw?.trim().toLowerCase();
@@ -68,6 +71,7 @@ class TabibakAuth {
       }
       _googlePending = true;
       _googleIsNew = cred.additionalUserInfo?.isNewUser ?? false;
+      _googleCredential = cred.credential;
       return TabibakAuthResult.success(email: email);
     } on FirebaseAuthException catch (e) {
       return TabibakAuthResult.failure(_msg(e, google: true));
@@ -84,6 +88,7 @@ class TabibakAuth {
     final wasNew = _googleIsNew;
     _googlePending = false;
     _googleIsNew = false;
+    _googleCredential = null;
     final u = _auth.currentUser;
     try {
       // حساب أُنشئ للتو بـ Google فقط ولم يُربط به PIN: نحذفه كي لا يبقى حساب يتيم.
@@ -104,22 +109,42 @@ class TabibakAuth {
     if (e == null) return const TabibakAuthResult.failure('أدخل بريداً إلكترونياً صحيحاً.');
     try {
       if (google) {
-        final u = _auth.currentUser;
-        if (!_googlePending || u == null || _normEmail(u.email) != e) {
-          await _dropPendingGoogle();
-          return const TabibakAuthResult.failure('انتهت جلسة Google. اختر حسابك من جديد.');
+        User? u = _auth.currentUser;
+
+        // استعادة جلسة Google من بيانات الاعتماد التي رجعت من نافذة الاختيار
+        // إذا لم تعد currentUser متاحة على الجهاز.
+        if ((u == null || _normEmail(u.email) != e) && _googleCredential != null) {
+          final restored = await _auth.signInWithCredential(_googleCredential!);
+          u = restored.user;
         }
+
+        if (u == null || _normEmail(u.email) != e) {
+          await _dropPendingGoogle();
+          return const TabibakAuthResult.failure(
+            'تعذّر استعادة حساب Google المختار. اضغط «تغيير» واختر الحساب مرة أخرى.',
+          );
+        }
+
         try {
-          await u.linkWithCredential(EmailAuthProvider.credential(email: e, password: _password(pin)));
+          final hasPassword = u.providerData.any((p) => p.providerId == 'password');
+          if (!hasPassword) {
+            await u.linkWithCredential(
+              EmailAuthProvider.credential(email: e, password: _password(pin)),
+            );
+          } else {
+            // الحساب مرتبط مسبقاً بكلمة مرور؛ لا نحاول ربط password provider مرة ثانية.
+            // يبقى الدخول لاحقاً بالبريد وPIN.
+          }
         } on FirebaseAuthException catch (x) {
-          // الحساب موجود وله PIN من قبل: لا نكتب فوقه، ونُخرج المستخدم لوضع الدخول.
           _googlePending = false;
           _googleIsNew = false;
+          _googleCredential = null;
           await _auth.signOut();
           return TabibakAuthResult.failure(_msg(x));
         }
         _googlePending = false;
         _googleIsNew = false;
+        _googleCredential = null;
         return const TabibakAuthResult.success();
       }
       await _dropPendingGoogle();
