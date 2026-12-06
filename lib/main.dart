@@ -9,7 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:firebase_auth/firebase_auth.dart' show FirebaseAuth;
 import 'tabibak_firebase.dart';
-import 'tabibak_auth.dart'; // نفس الملف المستخدم في تطبيق الطبيب (TabibakAuth: بريد/Google + PIN)
+import 'tabebik_auth.dart'; // نفس الملف المستخدم في تطبيق الطبيب (TabibakAuth: بريد/Google + PIN)
 
 // ═══════════════ طبيبك — تطبيق المركز (Center app) ═══════════════
 // يستخدم نفس تصميم تطبيق المستخدمين. البيانات في الذاكرة (Db) وتتحدّث لحظياً بين الشاشات.
