@@ -195,12 +195,3 @@ class TabibakAuth {
     }
   }
 }
-ed':
-      case 'credential-already-in-use':
-        return 'هذا البريد مسجّل مسبقاً. استخدم «تسجيل الدخول».';
-      case 'weak-password':
-        return 'رمز PIN ضعيف. اختر 6 أرقام غير متكررة.';
-      case 'operation-not-allowed':
-        return 'طريقة الدخول هذه غير مفعّلة في المشروع. تواصل مع الدعم.';
-      case 'account-exists-with-different-credential':
-        return 'هذا البريد مسجّل بطريقة دخول أخرى. سجّل
