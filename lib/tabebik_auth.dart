@@ -127,14 +127,19 @@ class TabibakAuth {
 
         try {
           final hasPassword = u.providerData.any((p) => p.providerId == 'password');
-          if (!hasPassword) {
-            await u.linkWithCredential(
-              EmailAuthProvider.credential(email: e, password: _password(pin)),
+          if (hasPassword) {
+            // الحساب مسجّل مسبقاً؛ لا نسمح بتجاوز PIN عبر مسار إنشاء حساب جديد.
+            _googlePending = false;
+            _googleIsNew = false;
+            _googleCredential = null;
+            await _auth.signOut();
+            return const TabibakAuthResult.failure(
+              'هذا البريد مسجّل مسبقاً. اختر «لدي حساب» وسجّل الدخول بالبريد ورمز PIN.',
             );
-          } else {
-            // الحساب مرتبط مسبقاً بكلمة مرور؛ لا نحاول ربط password provider مرة ثانية.
-            // يبقى الدخول لاحقاً بالبريد وPIN.
           }
+          await u.linkWithCredential(
+            EmailAuthProvider.credential(email: e, password: _password(pin)),
+          );
         } on FirebaseAuthException catch (x) {
           _googlePending = false;
           _googleIsNew = false;
