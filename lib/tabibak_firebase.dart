@@ -178,15 +178,21 @@ class Fb {
   /// مراقبة وثيقة المركز (لمعرفة اعتماده من الإدارة وهو على شاشة الانتظار).
   static Stream<Map<String, dynamic>?> watchCenter(String id) => _db.collection('centers').doc(id).snapshots().map((d) => d.exists ? _row(d) : null).handleError((_) {});
 
-  /// يبحث عن العضوية بالبريد؛ وثائق centerMembers مفاتيحها أرقام الهواتف.
-  /// نعيد id حتى نحدّث الوثيقة الأصلية عند ربط uid لأول مرة.
+  /// يبحث أولاً عن وثيقة العضوية بمعرّف البريد (وهو المعرّف المعتمد حالياً).
+  /// ثم يبحث بالبريد داخل السجلات القديمة التي كان معرّفها رقم الهاتف.
+  /// نعيد id دائماً حتى يتم تحديث الوثيقة الأصلية لا إنشاء وثيقة مكررة.
   static Future<Map<String, dynamic>?> centerMember(String email) async {
     final normalized = email.trim().toLowerCase();
-    final q = await _db.collection('centerMembers')
+    if (normalized.isEmpty) return null;
+
+    final byEmailId = await _db.collection('centerMembers').doc(normalized).get();
+    if (byEmailId.exists) return _row(byEmailId);
+
+    final legacy = await _db.collection('centerMembers')
         .where('email', isEqualTo: normalized)
         .limit(1)
         .get();
-    return q.docs.isEmpty ? null : _row(q.docs.first);
+    return legacy.docs.isEmpty ? null : _row(legacy.docs.first);
   }
 
   static Stream<List<Map<String, dynamic>>> membersOfCenter(String centerId) => _watch(_db.collection('centerMembers').where('centerId', isEqualTo: centerId));
