@@ -130,6 +130,14 @@ service cloud.firestore {
           && request.resource.data.role == 0
           && getAfter(/databases/$(database)/documents/centers/$(request.resource.data.centerId)).data.managerUid == request.auth.uid
         )
+        || (
+          request.auth.token.email != null
+          && memberPhone == request.auth.token.email
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 0
+          && getAfter(/databases/$(database)/documents/centers/$(request.resource.data.centerId)).data.managerUid == request.auth.uid
+        )
         || (request.resource.data.centerId is string && centerManager(request.resource.data.centerId))
       );
 
