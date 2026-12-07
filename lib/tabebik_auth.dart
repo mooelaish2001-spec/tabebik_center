@@ -89,23 +89,16 @@ class TabibakAuth {
     if (e == null) return const TabibakAuthResult.failure('أدخل بريداً إلكترونياً صحيحاً.');
     try {
       if (google) {
-        // نفس أسلوب تطبيق الطبيب: استخدم User المحفوظ داخل UserCredential أولاً،
-        // ثم currentUser كخيار احتياطي. لا نعيد تسجيل Google اعتماداً على credential خام.
+        // استخدم User المحفوظ داخل UserCredential مثل تطبيق الطبيب العامل.
         final user = _googleCredential?.user ?? _auth.currentUser;
         if (user == null) {
-          return const TabibakAuthResult.failure(
-            'أعد اختيار حساب Google ثم حاول مجدداً.',
-          );
+          return const TabibakAuthResult.failure('أعد اختيار حساب Google ثم حاول مجدداً.');
         }
-
         final googleEmail = _normEmail(user.email);
         if (googleEmail == null || googleEmail != e) {
           await clearGoogleSelection();
-          return const TabibakAuthResult.failure(
-            'حساب Google المختار لا يطابق البريد الإلكتروني.',
-          );
+          return const TabibakAuthResult.failure('حساب Google المختار لا يطابق البريد الإلكتروني.');
         }
-
         final hasPassword = user.providerData.any((p) => p.providerId == 'password');
         if (hasPassword) {
           _googleCredential = null;
@@ -114,7 +107,6 @@ class TabibakAuth {
             'هذا البريد مسجّل مسبقاً. اختر «لدي حساب» وسجّل الدخول بالبريد ورمز PIN.',
           );
         }
-
         try {
           await user.linkWithCredential(
             EmailAuthProvider.credential(email: googleEmail, password: _password(pin)),
@@ -124,45 +116,10 @@ class TabibakAuth {
         } on FirebaseAuthException catch (x) {
           return TabibakAuthResult.failure(_msg(x));
         } catch (_) {
-          return const TabibakAuthResult.failure(
-            'تعذّر ربط رمز PIN بحساب Google. حاول مجدداً.',
-          );
+          return const TabibakAuthResult.failure('تعذّر ربط رمز PIN بحساب Google. حاول مجدداً.');
         }
       }
       await clearGoogleSelection();
-          return const TabibakAuthResult.failure(
-            'تعذّر استعادة حساب Google المختار. اضغط «تغيير» واختر الحساب مرة أخرى.',
-          );
-        }
-
-        try {
-          final hasPassword = u.providerData.any((p) => p.providerId == 'password');
-          if (hasPassword) {
-            // الحساب مسجّل مسبقاً؛ لا نسمح بتجاوز PIN عبر مسار إنشاء حساب جديد.
-            _googlePending = false;
-            _googleIsNew = false;
-            _googleCredential = null;
-            await _auth.signOut();
-            return const TabibakAuthResult.failure(
-              'هذا البريد مسجّل مسبقاً. اختر «لدي حساب» وسجّل الدخول بالبريد ورمز PIN.',
-            );
-          }
-          await u.linkWithCredential(
-            EmailAuthProvider.credential(email: e, password: _password(pin)),
-          );
-        } on FirebaseAuthException catch (x) {
-          _googlePending = false;
-          _googleIsNew = false;
-          _googleCredential = null;
-          await _auth.signOut();
-          return TabibakAuthResult.failure(_msg(x));
-        }
-        _googlePending = false;
-        _googleIsNew = false;
-        _googleCredential = null;
-        return const TabibakAuthResult.success();
-      }
-      await _dropPendingGoogle();
       await _auth.createUserWithEmailAndPassword(email: e, password: _password(pin));
       return const TabibakAuthResult.success();
     } on FirebaseAuthException catch (x) {
@@ -179,7 +136,7 @@ class TabibakAuth {
     if (e == null) return const TabibakAuthResult.failure('أدخل بريداً إلكترونياً صحيحاً.');
     try {
       // جلسة Google المؤقتة كانت لاختيار البريد فقط؛ الدخول الفعلي بالبريد + PIN.
-      await _dropPendingGoogle();
+      await clearGoogleSelection();
       await _auth.signInWithEmailAndPassword(email: e, password: _password(pin));
       return const TabibakAuthResult.success();
     } on FirebaseAuthException catch (x) {
