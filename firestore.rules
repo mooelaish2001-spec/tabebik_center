@@ -105,9 +105,13 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/centers/$(centerId)).data.status == 1;
     }
 
+    function membershipDocument(lic, centerId) {
+      return path('/databases/' + database + '/documents/memberships/' + lic + '_' + centerId);
+    }
+
     function activeMembership(lic, centerId) {
-      return exists(/databases/$(database)/documents/memberships/$(lic + '_' + centerId))
-        && get(/databases/$(database)/documents/memberships/$(lic + '_' + centerId)).data.status == 'active';
+      return exists(membershipDocument(lic, centerId))
+        && get(membershipDocument(lic, centerId)).data.status == 'active';
     }
 
     // Public service switches are managed only by Firebase Console / Admin SDK.
