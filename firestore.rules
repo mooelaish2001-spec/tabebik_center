@@ -110,6 +110,29 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/memberships/$(lic)_$(centerId)).data.status == 'active';
     }
 
+    // Public service switches are managed only by Firebase Console / Admin SDK.
+    function serviceEnabled(key) {
+      return !exists(/databases/$(database)/documents/appSettings/services)
+        || get(/databases/$(database)/documents/appSettings/services).data.get(key, true) == true;
+    }
+
+    function bookingServiceEnabled(data) {
+      return (
+        (data.type == 0 && serviceEnabled('doctorBooking'))
+        || (data.type == 1 && serviceEnabled('beds') && (
+          (data.extra == 'ICU' && serviceEnabled('bedICU'))
+          || (data.extra == 'HDU' && serviceEnabled('bedHDU'))
+          || (data.extra == 'CCU' && serviceEnabled('bedCCU'))
+          || (data.extra != 'ICU' && data.extra != 'HDU' && data.extra != 'CCU' && serviceEnabled('bedRegular'))
+        ))
+        || (data.type == 2 && serviceEnabled('homeServices') && (
+          (data.svc == 0 && serviceEnabled('homeDoctor'))
+          || (data.svc == 1 && serviceEnabled('homeNursing'))
+          || (data.svc == 2 && serviceEnabled('homeLab'))
+        ))
+      );
+    }
+
     function canReadBooking(data) {
       return signedIn() && (
         data.patientUid == request.auth.uid
@@ -346,7 +369,8 @@ service cloud.firestore {
         )
         && request.resource.data.status in ['جديد', 'قيد التأكيد']
         && request.resource.data.pay.state in ['none', 'later']
-        && request.resource.data.sharedHealth is bool;
+        && request.resource.data.sharedHealth is bool
+        && bookingServiceEnabled(request.resource.data);
 
       allow read: if canReadBooking(resource.data);
 
@@ -421,6 +445,12 @@ service cloud.firestore {
         allow delete: if signedIn()
           && parentBooking().patientUid == request.auth.uid;
       }
+    }
+
+    // Service configuration is readable by signed-in app users and never client-writable.
+    match /appSettings/{documentId} {
+      allow read: if signedIn();
+      allow write: if false;
     }
 
     match /{document=**} {
