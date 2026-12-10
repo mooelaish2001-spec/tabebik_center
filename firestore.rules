@@ -150,10 +150,14 @@ service cloud.firestore {
         || (signedIn() && resource.data.managerUid == request.auth.uid)
         || centerMember(centerId);
 
+      // Support center registrations created by either email-based or phone-based manager accounts.
       allow create: if signedIn()
         && request.resource.data.managerUid == request.auth.uid
-        && request.resource.data.managerEmail == request.auth.token.email
-        && request.resource.data.status == 0;
+        && request.resource.data.status == 0
+        && (
+          request.resource.data.managerEmail == request.auth.token.email
+          || request.resource.data.managerPhone == phoneNumber()
+        );
 
       allow update: if centerManager(centerId)
         && (
@@ -299,7 +303,7 @@ service cloud.firestore {
 
     match /memberships/{membershipId} {
       allow read: if (
-        resource.data.status == 'active'
+        resource.data.status in ['active', 'invitedByCenter']
       )
       || (resource.data.centerId is string && centerMember(resource.data.centerId))
       || doctorOwner(resource.data.lic)
