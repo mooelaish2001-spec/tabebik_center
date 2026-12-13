@@ -1,0 +1,472 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function phoneNumber() {
+      return signedIn()
+        ? request.auth.token.get('accountPhone', request.auth.token.get('phone_number', null))
+        : null;
+    }
+
+    // عضويات المركز تُحفظ بمفتاح البريد الإلكتروني، مع دعم السجلات القديمة ذات مفتاح الهاتف.
+    function centerMember(centerId) {
+      return signedIn() && (
+        (
+          request.auth.token.email != null
+          && exists(/databases/$(database)/documents/centerMembers/$(request.auth.token.email))
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.uid == request.auth.uid
+        )
+        || (
+          phoneNumber() != null
+          && exists(/databases/$(database)/documents/centerMembers/$(phoneNumber()))
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.uid == request.auth.uid
+        )
+      );
+    }
+
+    function centerManager(centerId) {
+      return signedIn() && (
+        (
+          request.auth.token.email != null
+          && exists(/databases/$(database)/documents/centerMembers/$(request.auth.token.email))
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.role == 0
+        )
+        || (
+          phoneNumber() != null
+          && exists(/databases/$(database)/documents/centerMembers/$(phoneNumber()))
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.role == 0
+        )
+      );
+    }
+
+    // عضو فعّال في المركز يملك الصلاحية perm (kPerms في تطبيق المركز: 0 الحجوزات · 1 الأسرّة · 2 الأخصائيون والخدمات المنزلية)، أو المدير.
+    function centerPerm(centerId, perm) {
+      return signedIn() && (
+        centerManager(centerId)
+        || (
+          request.auth.token.email != null
+          && exists(/databases/$(database)/documents/centerMembers/$(request.auth.token.email))
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.perms.hasAny([perm])
+        )
+        || (
+          phoneNumber() != null
+          && exists(/databases/$(database)/documents/centerMembers/$(phoneNumber()))
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.perms.hasAny([perm])
+        )
+      );
+    }
+
+    function canManageBookings(centerId) {
+      return signedIn() && (
+        centerManager(centerId)
+        || (
+          request.auth.token.email != null
+          && exists(/databases/$(database)/documents/centerMembers/$(request.auth.token.email))
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(request.auth.token.email)).data.perms.hasAny([0])
+        )
+        || (
+          phoneNumber() != null
+          && exists(/databases/$(database)/documents/centerMembers/$(phoneNumber()))
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.centerId == centerId
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.active == true
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/centerMembers/$(phoneNumber())).data.perms.hasAny([0])
+        )
+      );
+    }
+
+    function doctorOwner(lic) {
+      return signedIn()
+        && lic is string
+        && lic != ''
+        && exists(/databases/$(database)/documents/doctors/$(lic))
+        && get(/databases/$(database)/documents/doctors/$(lic)).data.uid == request.auth.uid;
+    }
+
+    function doctorPasskeyOwner(lic) {
+      return signedIn()
+        && request.auth.token.get('role', null) == 'doctor'
+        && request.auth.token.get('professionalId', null) == lic;
+    }
+
+    function doctorPhoneOwner(lic) {
+      return signedIn()
+        && request.auth.token.get('role', null) == 'doctor'
+        && request.auth.token.get('professionalId', null) == lic
+        && lic is string
+        && lic != ''
+        && phoneNumber() != null
+        && exists(/databases/$(database)/documents/doctorKeys/$(lic))
+        && get(/databases/$(database)/documents/doctorKeys/$(lic)).data.phone == phoneNumber();
+    }
+
+    function approvedCenter(centerId) {
+      return exists(/databases/$(database)/documents/centers/$(centerId))
+        && get(/databases/$(database)/documents/centers/$(centerId)).data.status == 1;
+    }
+
+    function activeMembership(lic, centerId) {
+      return exists(/databases/$(database)/documents/memberships/$(lic)_$(centerId))
+        && get(/databases/$(database)/documents/memberships/$(lic)_$(centerId)).data.status == 'active';
+    }
+
+    function canReadBooking(data) {
+      return signedIn() && (
+        data.patientUid == request.auth.uid
+        || (data.centerId is string && data.centerId != '' && centerMember(data.centerId))
+        || (data.doctorLic is string && data.doctorLic != '' && doctorOwner(data.doctorLic))
+      );
+    }
+
+    match /users/{uid} {
+      allow read, create, update, delete: if signedIn() && request.auth.uid == uid;
+    }
+
+    match /centers/{centerId} {
+      allow read: if (resource.data.status == 1)
+        || (signedIn() && resource.data.managerUid == request.auth.uid)
+        || centerMember(centerId);
+
+      allow create: if signedIn()
+        && request.resource.data.managerUid == request.auth.uid
+        && request.resource.data.managerEmail == request.auth.token.email
+        && request.resource.data.status == 0;
+
+      allow update: if (centerManager(centerId)
+        && (
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'kind', 'state', 'city', 'hood', 'address', 'phone', 'from', 'to',
+            'hours', 'daysText', 'svc', 'licensePath', 'updatedAt'
+          ])
+          || (
+            resource.data.status == 2
+            && request.resource.data.status == 0
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'kind', 'state', 'city', 'hood', 'address', 'phone', 'from', 'to',
+              'hours', 'daysText', 'svc', 'licensePath', 'updatedAt', 'status',
+              'reqNo', 'reason'
+            ])
+          )
+        ))
+        // التشغيل اليومي الذي يكتبه تطبيق المركز: الأسرّة، إغلاق الحجز، حمل الأطباء، الخدمات المنزلية، العروض.
+        || (
+          (centerPerm(centerId, 0) || centerPerm(centerId, 1))
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'bedsAvail', 'bedsList', 'closedBeds', 'updatedAt'
+          ])
+        )
+        || (
+          centerPerm(centerId, 0)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'closedDays', 'load', 'updatedAt'
+          ])
+        )
+        || (
+          centerPerm(centerId, 2)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'homeSvcs', 'offers', 'updatedAt'
+          ])
+        );
+
+      allow delete: if false;
+
+      match /private/{documentId} {
+        allow read, create, update, delete: if centerMember(centerId);
+      }
+    }
+
+    match /centerMembers/{memberPhone} {
+      allow read: if signedIn() && (
+        memberPhone == request.auth.token.email
+        || memberPhone == phoneNumber()
+        || resource.data.email == request.auth.token.email
+        || centerMember(resource.data.centerId)
+      );
+
+      allow create: if signedIn() && (
+        (
+          memberPhone == phoneNumber()
+          && request.resource.data.phone == phoneNumber()
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 0
+          && getAfter(/databases/$(database)/documents/centers/$(request.resource.data.centerId)).data.managerUid == request.auth.uid
+        )
+        || (
+          request.auth.token.email != null
+          && memberPhone == request.auth.token.email
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.role == 0
+          && getAfter(/databases/$(database)/documents/centers/$(request.resource.data.centerId)).data.managerUid == request.auth.uid
+        )
+        || (request.resource.data.centerId is string && centerManager(request.resource.data.centerId))
+      );
+
+      allow update: if signedIn() && (
+        (
+          resource.data.email == request.auth.token.email
+          && resource.data.uid == ''
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.email == request.auth.token.email
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uid', 'email'])
+        )
+        || (
+          centerManager(resource.data.centerId)
+          && (request.resource.data.status != 'active' || approvedCenter(resource.data.centerId))
+          && request.resource.data.centerId == resource.data.centerId
+          && request.resource.data.phone == resource.data.phone
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'role', 'perms', 'active'
+          ])
+        )
+      );
+
+      allow delete: if centerManager(resource.data.centerId)
+        && resource.data.role != 0;
+    }
+
+    match /doctors/{lic} {
+      allow read: if (resource.data.verified == true)
+        || (signedIn() && resource.data.uid == request.auth.uid)
+        || doctorPasskeyOwner(lic)
+        || doctorPhoneOwner(lic)
+        || (resource.data.createdBy is string
+          && resource.data.createdBy != ''
+          && centerMember(resource.data.createdBy));
+
+      allow create: if signedIn() && (
+        (
+          request.resource.data.uid == request.auth.uid
+          && doctorPasskeyOwner(lic)
+          && request.resource.data.verified == false
+          && getAfter(/databases/$(database)/documents/doctorKeys/$(lic)).data.phone == phoneNumber()
+        )
+        || (
+          request.resource.data.uid == ''
+          && request.resource.data.verified == false
+          && request.resource.data.createdBy is string
+          && request.resource.data.createdBy != ''
+          && centerManager(request.resource.data.createdBy)
+        )
+      );
+
+      allow update: if (
+        doctorOwner(lic)
+        || (
+          signedIn()
+          && resource.data.uid == ''
+          && doctorPasskeyOwner(lic)
+          && request.resource.data.uid == request.auth.uid
+        )
+      )
+      && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+        'name', 'spec', 'sub', 'grade', 'quals', 'qualsList', 'exp',
+        'female', 'bio', 'accepting', 'uid', 'claimed', 'updatedAt'
+      ]);
+
+      allow delete: if doctorOwner(lic);
+    }
+
+    match /doctorKeys/{lic} {
+      allow read: if doctorPhoneOwner(lic)
+        || (resource.data.createdBy is string
+          && resource.data.createdBy != ''
+          && centerManager(resource.data.createdBy));
+
+      allow create: if signedIn() && (
+        (
+          request.resource.data.phone == phoneNumber()
+          && doctorPasskeyOwner(lic)
+          && request.resource.data.createdBy == ''
+        )
+        || (
+          request.resource.data.createdBy is string
+          && request.resource.data.createdBy != ''
+          && centerManager(request.resource.data.createdBy)
+        )
+      );
+
+      allow update: if false;
+      allow delete: if doctorOwner(lic)
+        || (resource.data.createdBy is string
+          && resource.data.createdBy != ''
+          && centerManager(resource.data.createdBy));
+    }
+
+    match /memberships/{membershipId} {
+      allow read: if (
+        resource.data.status == 'active'
+      )
+      || (resource.data.centerId is string && centerMember(resource.data.centerId))
+      || doctorOwner(resource.data.lic)
+      || (resource.data.status == 'invitedByCenter' && doctorPasskeyOwner(resource.data.lic))
+      || doctorPhoneOwner(resource.data.lic);
+
+      allow create: if signedIn() && (
+        (
+          request.resource.data.initiatedBy == 'center'
+          && request.resource.data.status == 'invitedByCenter'
+          && approvedCenter(request.resource.data.centerId)
+          && centerManager(request.resource.data.centerId)
+        )
+        || (
+          request.resource.data.initiatedBy == 'doctor'
+          && (
+            (request.resource.data.status == 'offApp' && request.resource.data.centerId == '')
+            || approvedCenter(request.resource.data.centerId)
+          )
+          && doctorOwner(request.resource.data.lic)
+        )
+      );
+
+      allow update: if signedIn() && (
+        (
+          centerManager(resource.data.centerId)
+          && (request.resource.data.status != 'active' || approvedCenter(resource.data.centerId))
+          && request.resource.data.centerId == resource.data.centerId
+          && request.resource.data.lic == resource.data.lic
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'fee', 'days', 'from', 'to', 'kind', 'city', 'place',
+            'centerName', 'address', 'centerPhone', 'invites', 'home', 'homePrice',
+            'accepting', 'on', 'doc', 'updatedAt'
+          ])
+        )
+        || (
+          doctorOwner(resource.data.lic)
+          && (
+            request.resource.data.status == resource.data.status
+            || request.resource.data.status == 'removed'
+            || (
+              resource.data.status == 'invitedByCenter'
+              && request.resource.data.status == 'active'
+              && approvedCenter(resource.data.centerId)
+            )
+          )
+          && request.resource.data.centerId == resource.data.centerId
+          && request.resource.data.lic == resource.data.lic
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'fee', 'days', 'from', 'to', 'kind', 'city', 'place',
+            'centerName', 'address', 'centerPhone', 'invites', 'initiatedBy', 'doc', 'updatedAt'
+          ])
+        )
+      );
+
+      allow delete: if false;
+    }
+
+    match /bookings/{bookingId} {
+      allow create: if signedIn()
+        && request.resource.data.patientUid == request.auth.uid
+        && request.resource.data.centerId is string
+        && approvedCenter(request.resource.data.centerId)
+        && (
+          request.resource.data.doctorLic == ''
+          || activeMembership(request.resource.data.doctorLic, request.resource.data.centerId)
+        )
+        && request.resource.data.status in ['جديد', 'قيد التأكيد']
+        && request.resource.data.pay.state in ['none', 'later']
+        && request.resource.data.sharedHealth is bool;
+
+      allow read: if canReadBooking(resource.data);
+
+      allow update: if signedIn() && (
+        (
+          resource.data.patientUid == request.auth.uid
+          && request.resource.data.patientUid == resource.data.patientUid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'day', 'time', 'timeMin', 'dateIso', 'pay', 'updatedAt'
+          ])
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status'])
+            || request.resource.data.status in ['ملغي', 'جديد']
+          )
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['pay'])
+            || (
+              request.resource.data.pay.state == 'sent'
+              && request.resource.data.pay.receiptUrl is string
+              && request.resource.data.pay.sentAt is number
+              && request.resource.data.pay.diff(resource.data.pay).affectedKeys().hasOnly([
+                'state', 'receiptUrl', 'sentAt', 'note'
+              ])
+            )
+          )
+        )
+        || (
+          resource.data.centerId is string
+          && canManageBookings(resource.data.centerId)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'status', 'note', 'assigned', 'pay', 'updatedAt'
+          ])
+        )
+        || (
+          resource.data.doctorLic is string
+          && doctorOwner(resource.data.doctorLic)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'visit', 'status', 'updatedAt'
+          ])
+          && request.resource.data.visit is map
+          && request.resource.data.visit.state in [0, 1, 2, 3]
+          && request.resource.data.visit.arrived is bool
+          && resource.data.status in ['مؤكد', 'مكتمل']
+          && (
+            request.resource.data.status == resource.data.status
+            || (request.resource.data.visit.state == 2 && request.resource.data.status == 'مكتمل')
+          )
+        )
+      );
+
+      allow delete: if false;
+
+      match /private/{privateId} {
+        function parentBooking() {
+          return get(/databases/$(database)/documents/bookings/$(bookingId)).data;
+        }
+
+        allow read: if signedIn() && (
+          parentBooking().patientUid == request.auth.uid
+          || (
+            parentBooking().sharedHealth == true
+            && parentBooking().doctorLic is string
+            && doctorOwner(parentBooking().doctorLic)
+          )
+        );
+
+        allow create, update: if signedIn()
+          && parentBooking().patientUid == request.auth.uid
+          && privateId == 'health'
+          && parentBooking().sharedHealth == true;
+
+        allow delete: if signedIn()
+          && parentBooking().patientUid == request.auth.uid;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
